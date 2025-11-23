@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Planify</title>
+  <meta name="description" content="A full-featured single-file To-Do List web app with themes, deadlines, backup/restore, notifications, search & filter, edit, and more." />
+  <style>
+    :root{
+      --bg: #0f172a;
+      --panel: #0b1220;
+      --text: #e6eef8;
+      --muted: #9fb0cf;
+      --accent: #3b82f6; /* primary color */
+      --success: #10b981;
+      --danger: #ef4444;
+      --radius: 12px;
+      --glass: rgba(255,255,255,0.03);
+      --font-size: 16px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial; background:linear-gradient(180deg,var(--bg),#071026);color:var(--text);font-size:var(--font-size)}
+    .app{max-width:1100px;margin:28px auto;padding:20px;display:grid;grid-template-columns:1fr 360px;gap:20px}
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    h1{margin:0;font-size:1.5rem}
+    .card{background:var(--panel);padding:16px;border-radius:var(--radius);box-shadow:0 6px 20px rgba(3,7,18,0.6)}
+
+    /* Left column */
+    .new-task{display:grid;grid-template-columns:1fr 120px;gap:10px;margin-bottom:12px}
+    .new-task input,.new-task textarea,.select{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:var(--text);resize:vertical}
+    .new-task button{background:var(--accent);border:none;padding:10px 14px;border-radius:10px;color:white;cursor:pointer}
+    .controls{display:flex;gap:8px;align-items:center}
+    .search{flex:1;padding:8px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:var(--text)}
+
+    .list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+    .task{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent)}
+    .task .left{flex:1}
+    .task h3{margin:0 0 6px 0;font-size:1.05rem}
+    .meta{display:flex;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:0.9rem}
+    .badge{padding:4px 8px;border-radius:8px;background:rgba(255,255,255,0.03)}
+    .task .actions{display:flex;flex-direction:column;gap:6px}
+    .btn{padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:var(--text);cursor:pointer}
+    .btn.small{padding:4px 6px;font-size:0.9rem}
+    .btn-danger{border-color:rgba(255,0,0,0.12);color:var(--danger)}
+    .completed h3{text-decoration:line-through;color:var(--muted)}
+
+    /* Right column */
+    .settings{display:flex;flex-direction:column;gap:10px}
+    label{font-size:0.9rem;color:var(--muted)}
+    input[type=color],input[type=range]{width:100%}
+    .small-muted{font-size:0.85rem;color:var(--muted)}
+
+    footer{grid-column:1 / -1;margin-top:18px;text-align:center;color:var(--muted);font-size:0.9rem}
+
+    /* Responsive */
+    @media(max-width:940px){.app{grid-template-columns:1fr} .new-task{grid-template-columns:1fr} .card.right{order:2}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div>
+      <header class="card">
+        <div>
+          <h1>Planify</h1>
+          <div class="small-muted">Simpan &amp; kelola tugas Anda</div>
+        </div>
+        <div class="controls">
+          <input id="search" class="search" placeholder="Cari tugas... (judul atau deskripsi)" />
+          <select id="filter" class="select">
+            <option value="all">Semua</option>
+            <option value="active">Aktif</option>
+            <option value="completed">Selesai</option>
+            <option value="overdue">Terlambat</option>
+            <option value="today">Hari ini</option>
+          </select>
+        </div>
+      </header>
+
+      <section class="card" aria-label="Buat tugas baru">
+        <div class="new-task">
+          <div>
+            <input id="title" placeholder="Judul tugas" />
+            <textarea id="desc" placeholder="Deskripsi (opsional)" rows="2" style="margin-top:8px"></textarea>
+            <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+              <input id="deadline" type="datetime-local" />
+              <button id="addBtn">Tambah</button>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <div class="small-muted">Tips cepat</div>
+            <div class="small-muted">Gunakan tombol backup untuk simpan data ke file, dan restore untuk mengembalikan.</div>
+            <div style="margin-top:auto;display:flex;flex-direction:column;gap:6px">
+              <button id="backupBtn" class="btn">Backup (Download)</button>
+              <input id="restoreFile" type="file" accept="application/json" />
+              <button id="requestNotify" class="btn small">Izinkan Notifikasi</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="list" class="list"></div>
+      </section>
+    </div>
+
+    <aside class="card right">
+      <h3>Pengaturan Tampilan</h3>
+      <div class="settings"></div>
+        <label>Mode</label>
+        <div style="display:flex;gap:8px">
+          <button id="lightMode" class="btn small">Light</button>
+          <button id="darkMode" class="btn small">Dark</button>
+        </div>
+
+        <hr />
+        <h4>Filter & Statistik</h4>
+        <div class="small-muted" id="stats"></div>
+
+        <hr />
+        <h4>Backup & Restore</h4>
+        <div class="small-muted">Export/Import data</div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="exportBtn" class="btn">Export</button>
+          <button id="clearBtn" class="btn btn-danger">Hapus Semua</button>
+        </div>
+
+        <hr />
+        <h4>Petunjuk Notifikasi</h4>
+        <div class="small-muted">Notifikasi akan muncul jika Anda memberi izin dan tab terbuka. Pada beberapa browser, notifikasi dapat tetap tampil bila tab tertutup (tergantung izin/perangkat).</div>
+      </div>
+    </aside>
+
+  </div>
+
+  <script>
+    /* ======= Simple To-Do App (single-file) =======
+       Features included:
+       1) Customizable theme (color, font size, light/dark)
+       2) Add tasks with title, description and deadline
+       3) Deadline handling & status (overdue)
+       4) Backup (download JSON) and restore (upload JSON)
+       5) Notifications using Notification API + in-app reminders
+       6) Search & filter
+       7) Edit tasks
+       8) Mark complete
+       9) Delete tasks
+
+       Storage: localStorage under key 'todo_data_v1' and 'todo_settings_v1'
+    */
+
+    const STORAGE_KEY = 'todo_data_v1';
+    const SETTINGS_KEY = 'todo_settings_v1';
+
+    // Elements
+    const listEl = document.getElementById('list');
+    const titleEl = document.getElementById('title');
+    const descEl = document.getElementById('desc');
+    const deadlineEl = document.getElementById('deadline');
+    const addBtn = document.getElementById('addBtn');
+    const backupBtn = document.getElementById('backupBtn');
+    const restoreFile = document.getElementById('restoreFile');
+    const requestNotify = document.getElementById('requestNotify');
+    const searchEl = document.getElementById('search');
+    const filterEl = document.getElementById('filter');
+    const exportBtn = document.getElementById('exportBtn');
+    const clearBtn = document.getElementById('clearBtn');
+
+    const lightMode = document.getElementById('lightMode');
+    const darkMode = document.getElementById('darkMode');
+    const statsEl = document.getElementById('stats');
+
+    // Data model
+    let tasks = []; // {id, title, desc, deadlineISO, completed, createdAt, notified}
+    let settings = {mode:'dark'};
+
+    // Load
+    function load(){
+      const d = localStorage.getItem(STORAGE_KEY);
+      tasks = d? JSON.parse(d) : [];
+      const s = localStorage.getItem(SETTINGS_KEY);
+      if(s) settings = JSON.parse(s);
+      applySettings();
+      render();
+      scheduleAllNotifications();
+    }
+
+    function save(){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+      renderStats();
+    }
+
+    // Utilities
+    function uid(){return Date.now().toString(36) + Math.random().toString(36).slice(2,7)}
+    function fmtDate(iso){if(!iso) return '-'; const d=new Date(iso); if(isNaN(d)) return '-'; return d.toLocaleString();}
+    function isOverdue(t){ if(!t.deadlineISO) return false; return !t.completed && (new Date(t.deadlineISO) < new Date()); }
+    function isToday(t){ if(!t.deadlineISO) return false; const d=new Date(t.deadlineISO); const now=new Date(); return d.toDateString()===now.toDateString(); }
+
+    // Render
+    function render(){
+      const q = searchEl.value.trim().toLowerCase();
+      const filter = filterEl.value;
+      listEl.innerHTML='';
+
+      let visible = tasks.slice().sort((a,b)=> new Date(a.deadlineISO||0) - new Date(b.deadlineISO||0) || a.createdAt - b.createdAt);
+      if(filter==='active') visible = visible.filter(t=>!t.completed);
+      if(filter==='completed') visible = visible.filter(t=>t.completed);
+      if(filter==='overdue') visible = visible.filter(isOverdue);
+      if(filter==='today') visible = visible.filter(isToday);
+      if(q) visible = visible.filter(t=> (t.title||'').toLowerCase().includes(q) || (t.desc||'').toLowerCase().includes(q));
+
+      if(visible.length===0){ listEl.innerHTML = '<div class="small-muted">Belum ada tugas yang sesuai.</div>'; return; }
+
+      visible.forEach(t=>{
+        const el = document.createElement('div'); el.className='task'; if(t.completed) el.classList.add('completed');
+        const left = document.createElement('div'); left.className='left';
+        const h = document.createElement('h3'); h.textContent = t.title || '(Tanpa judul)'; left.appendChild(h);
+        if(t.desc){ const p = document.createElement('div'); p.className='small-muted'; p.textContent = t.desc; left.appendChild(p); }
+        const meta = document.createElement('div'); meta.className='meta';
+        meta.innerHTML = `<span class="badge">Dibuat: ${fmtDate(t.createdAt)}</span>`;
+        if(t.deadlineISO) meta.innerHTML += `<span class="badge">Batas: ${fmtDate(t.deadlineISO)}</span>`;
+        if(t.completed) meta.innerHTML += `<span class="badge">Selesai</span>`;
+        if(isOverdue(t)) meta.innerHTML += `<span class="badge" style="color:var(--danger)">Terlambat</span>`;
+        left.appendChild(meta);
+
+        const actions = document.createElement('div'); actions.className='actions';
+        // Complete toggle
+        const compBtn = document.createElement('button'); compBtn.className='btn small'; compBtn.textContent = t.completed? 'Belum selesai' : 'Tandai selesai';
+        compBtn.onclick = ()=>{ t.completed = !t.completed; save(); render(); }
+        actions.appendChild(compBtn);
+        // Edit
+        const editBtn = document.createElement('button'); editBtn.className='btn small'; editBtn.textContent='Edit';
+        editBtn.onclick = ()=> openEditDialog(t.id);
+        actions.appendChild(editBtn);
+        // Delete
+        const delBtn = document.createElement('button'); delBtn.className='btn small btn-danger'; delBtn.textContent='Hapus';
+        delBtn.onclick = ()=>{ if(confirm('Hapus tugas ini?')){ tasks = tasks.filter(x=>x.id!==t.id); save(); render(); }}
+        actions.appendChild(delBtn);
+
+        el.appendChild(left); el.appendChild(actions); listEl.appendChild(el);
+      });
+    }
+
+    // Add
+    addBtn.addEventListener('click', ()=>{
+      const title = titleEl.value.trim();
+      const desc = descEl.value.trim();
+      const dl = deadlineEl.value ? new Date(deadlineEl.value) : null;
+      if(!title){ alert('Masukkan judul tugas.'); titleEl.focus(); return; }
+      const task = {id:uid(), title, desc, deadlineISO: dl? dl.toISOString() : null, completed:false, createdAt:(new Date()).toISOString(), notified:false};
+      tasks.push(task); save(); render(); scheduleNotificationForTask(task);
+      titleEl.value=''; descEl.value=''; deadlineEl.value='';
+    });
+
+    // Edit dialog (simple prompt-based to keep single-file)
+    function openEditDialog(id){
+      const t = tasks.find(x=>x.id===id); if(!t) return;
+      const newTitle = prompt('Edit judul:', t.title); if(newTitle===null) return; t.title = newTitle.trim();
+      const newDesc = prompt('Edit deskripsi:', t.desc||''); if(newDesc===null) return; t.desc = newDesc.trim();
+      const newDl = prompt('Edit deadline (ISO/leave blank to remove):', t.deadlineISO || ''); if(newDl===null) return; t.deadlineISO = newDl.trim()? new Date(newDl).toISOString() : null;
+      t.notified = false; // reset notification state if changed
+      save(); render(); scheduleNotificationForTask(t);
+    }
+
+    // Backup & Restore
+    backupBtn.addEventListener('click', ()=>{
+      const dataStr = JSON.stringify(tasks, null, 2);
+      const blob = new Blob([dataStr], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `todo-backup-${new Date().toISOString()}.json`; a.click(); URL.revokeObjectURL(url);
+    });
+
+    exportBtn.addEventListener('click', ()=> backupBtn.click());
+
+    restoreFile.addEventListener('change', (e)=>{
+      const f = e.target.files[0]; if(!f) return; const reader = new FileReader();
+      reader.onload = ev=>{
+        try{ const imported = JSON.parse(ev.target.result); if(!Array.isArray(imported)) throw new Error('Invalid data');
+          // basic validation
+          imported.forEach(it=>{ if(!it.id) it.id = uid(); });
+          tasks = imported; save(); render(); scheduleAllNotifications(); alert('Restore selesai.');
+        }catch(err){ alert('Gagal me-restore: ' + err.message); }
+      };
+      reader.readAsText(f);
+      e.target.value='';
+    });
+
+    clearBtn.addEventListener('click', ()=>{ if(confirm('Hapus semua tugas? Tindakan ini tidak dapat dibatalkan.')){ tasks=[]; save(); render(); }});
+
+    // Notification handling
+    async function requestNotificationPermission(){
+      if(!('Notification' in window)){ alert('Browser Anda tidak mendukung Notification API.'); return; }
+      const p = await Notification.requestPermission(); if(p==='granted') alert('Notifikasi diizinkan.'); else alert('Notifikasi tidak diizinkan.');
+    }
+    requestNotify.addEventListener('click', requestNotificationPermission);
+
+    function showNotification(title, body){
+      if('Notification' in window && Notification.permission === 'granted'){
+        try{ new Notification(title, {body, tag: 'todo-'+title}); }catch(e){ alert(title+'\n'+body); }
+      }else{
+        // fallback: in-app alert
+        console.log('Notification:', title, body);
+        // don't spam users with alerts; use in-page visual cue
+        if(confirm(title + '\n' + body + '\n\nBuka halaman untuk melihat tugas?')) window.focus();
+      }
+    }
+
+    // Scheduling: schedule timeouts for upcoming tasks (if within safe range) and use a periodic checker
+    const scheduledTimers = new Map();
+
+    function scheduleNotificationForTask(t){
+      // cancel existing
+      if(scheduledTimers.has(t.id)){ clearTimeout(scheduledTimers.get(t.id)); scheduledTimers.delete(t.id); }
+      if(!t.deadlineISO || t.completed || t.notified) return;
+      const when = new Date(t.deadlineISO).getTime();
+      const now = Date.now();
+      const ms = when - now;
+      if(ms <= 0){ // already due
+        triggerReminder(t);
+        return;
+      }
+      // only schedule if within 30 days to avoid overflow of setTimeout in some browsers
+      const MAX_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
+      if(ms <= MAX_MS){
+        const timer = setTimeout(()=>{ triggerReminder(t); scheduledTimers.delete(t.id); }, ms);
+        scheduledTimers.set(t.id, timer);
+      }
+    }
+
+    function scheduleAllNotifications(){
+      // clear all
+      scheduledTimers.forEach(v=>clearTimeout(v)); scheduledTimers.clear();
+      tasks.forEach(t=> scheduleNotificationForTask(t));
+    }
+
+    function triggerReminder(t){
+      if(t.completed) return;
+      showNotification('Tugas: ' + (t.title||'(Tanpa judul)'), t.desc ? t.desc : 'Batas waktu tercapai: ' + fmtDate(t.deadlineISO));
+      t.notified = true; save(); render();
+    }
+
+    // Periodic checker — runs every minute to capture missed notifications / overdue
+    setInterval(()=>{
+      const now = Date.now();
+      tasks.forEach(t=>{
+        if(!t.deadlineISO || t.completed || t.notified) return;
+        const when = new Date(t.deadlineISO).getTime();
+        if(when <= now){ triggerReminder(t); }
+        // schedule near-term notifications within next 30 days
+        else if(when - now < 1000*60*60*24*30 && !scheduledTimers.has(t.id)) scheduleNotificationForTask(t);
+      });
+    }, 1000*60);
+
+    // Search & filter listeners
+    searchEl.addEventListener('input', render);
+    filterEl.addEventListener('change', render);
+
+    // Settings
+    lightMode.addEventListener('click', ()=>{ settings.mode='light'; applySettings(); save(); });
+    darkMode.addEventListener('click', ()=>{ settings.mode='dark'; applySettings(); save(); });
+
+    function applySettings(){
+      if(settings.mode === 'light'){
+        document.documentElement.style.setProperty('--bg','#f5f7fb');
+        document.documentElement.style.setProperty('--panel','#ffffff');
+        document.documentElement.style.setProperty('--text','#0b1220');
+        document.documentElement.style.setProperty('--muted','#385271');
+        document.documentElement.style.setProperty('--glass','rgba(0,0,0,0.03)');
+      }else{
+        document.documentElement.style.setProperty('--bg','#0f172a');
+        document.documentElement.style.setProperty('--panel','#0b1220');
+        document.documentElement.style.setProperty('--text','#e6eef8');
+        document.documentElement.style.setProperty('--muted','#9fb0cf');
+        document.documentElement.style.setProperty('--glass','rgba(255,255,255,0.03)');
+      }
+    }
+
+    // Stats
+    function renderStats(){
+      const total = tasks.length;
+      const done = tasks.filter(t=>t.completed).length;
+      const overdue = tasks.filter(isOverdue).length;
+      statsEl.textContent = `Total: ${total} | Selesai: ${done} | Terlambat: ${overdue}`;
+    }
+
+    // Import/Export helpers (backupBtn already implemented)
+    // Also support quick JSON export
+
+    // On load
+    load();
+
+    // Make sure stats update on changes
+    const origSave = save; save = function(){ origSave(); renderStats(); };
+    renderStats();
+
+    // Quick keyboard shortcuts
+    document.addEventListener('keydown', (e)=>{
+      if((e.ctrlKey||e.metaKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); searchEl.focus(); }
+      if((e.ctrlKey||e.metaKey) && e.key.toLowerCase() === 'n'){ e.preventDefault(); titleEl.focus(); }
+    });
+
+    // Before unload: persist
+    window.addEventListener('beforeunload', ()=> save());
+  </script>
+</body>
+</html>
